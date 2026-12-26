@@ -20,7 +20,7 @@ Tables are created on start.
 - `POST /api/riders/:id/location`: `{"lat","lng"}`
 - `GET /api/orders/:id/track`: SSE events `snapshot`, `status`, `location`, `payment`, each with `eta_seconds`.
   Auth by Bearer header or `?token=`.
-- `POST /api/support/ask`: `{"question", "order_id"?}`
+- `POST /api/support/ask`: `{"question", "order_id"?}`; answers use the order's live rider location when available, otherwise clearly state whether a rider is assigned.
 - Errors: `{"error": {"code", "message", "details"?}}`
 
 ## Rules

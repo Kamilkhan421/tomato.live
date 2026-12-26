@@ -1,5 +1,6 @@
 // Needs real Postgres and Redis. Use a disposable database: it wipes the rider location keys.
 process.env.EVAL_ENABLED = 'true';
+process.env.ANTHROPIC_API_KEY = '';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -77,4 +78,19 @@ test('rider never exceeds capacity; late accept is refused', async () => {
   assert.equal((await call(url(1), rider.token, {})).statusCode, 200);
   const { rows } = await pool.query('SELECT load FROM actors WHERE id = $1', [rider.id]);
   assert.equal(rows[0].load, 1);
+});
+
+test('support reports rider location from the live location store', async () => {
+  const a = await world(1);
+  const o = await readyOrder(a);
+  await dispatch(o.id);
+  const { offers } = (await call(`/api/riders/${a.riders[0].id}/offers`, a.riders[0].token)).json();
+  await call(`/api/riders/${a.riders[0].id}/offers/${offers[0].offer_id}/accept`, a.riders[0].token, {});
+
+  const response = await call('/api/support/ask', a.customers[0].token, {
+    question: 'Where is my order?',
+    order_id: o.id,
+  });
+  assert.equal(response.statusCode, 200);
+  assert.match(response.json().answer, /28\.67000, 77\.45000/);
 });

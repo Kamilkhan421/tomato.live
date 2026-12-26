@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { forbidden, notFound } from './errors.js';
 import { getOrder, STATUSES } from './orders.js';
 import { eta } from './eta.js';
+import { position } from './geo.js';
 import type { User } from './auth.js';
 
 const mins = (from?: Date | null) => (from ? (Date.now() - from.getTime()) / 60000 : 0);
@@ -25,6 +26,7 @@ async function facts(u: User, id: string) {
   const delay = classifyDelay(o);
   return {
     order_id: o.id, status: o.status as string, paid: !!o.paid_at, rider_assigned: !!o.rider_id,
+    rider_location: o.rider_id ? await position(o.rider_id) : null,
     eta_minutes: await eta(o).then(s => (s == null ? null : Math.ceil(s / 60))),
     delay_reason: delay.code, delay_explanation: delay.text,
   };
@@ -33,6 +35,11 @@ type Facts = Awaited<ReturnType<typeof facts>>;
 
 const template = (f: Facts) =>
   `Your order status is ${f.status}. ${f.delay_explanation}` +
+  (f.rider_location
+    ? ` Your rider's latest location is ${f.rider_location.lat.toFixed(5)}, ${f.rider_location.lng.toFixed(5)}.`
+    : f.rider_assigned
+      ? ' Your rider has been assigned, but their latest location is not available yet.'
+      : ' Your rider has not been assigned yet.') +
   (f.eta_minutes ? ` Estimated arrival in about ${f.eta_minutes} minutes.` : '');
 
 /** The model must call the tool; its answer is rejected if it names any other status. */
