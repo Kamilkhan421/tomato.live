@@ -3,6 +3,7 @@ import { subscriber } from './redis.js';
 import { getOrder } from './orders.js';
 import { eta } from './eta.js';
 import { position } from './geo.js';
+import { config } from './config.js';
 
 type Event = { key: string; type: string; data: any };
 const listeners = new Map<string, Set<(e: Event) => void>>();
@@ -29,7 +30,15 @@ export async function track(req: FastifyRequest, reply: FastifyReply, orderId: s
   await start();
   reply.hijack();
   const res = reply.raw;
-  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+  const origin = req.headers.origin;
+  const corsOrigin = origin && config.frontendOrigins.includes(origin) ? origin : undefined;
+  res.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+    ...(corsOrigin && { 'access-control-allow-origin': corsOrigin, vary: 'Origin' }),
+  });
   const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
 
   let riderKey: string | undefined;

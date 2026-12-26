@@ -6,6 +6,8 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET ?? 'dev-only-secret',
   webhookSecret: process.env.WEBHOOK_SECRET ?? 'whsec_aiopen_r2_test',
   evalEnabled: process.env.EVAL_ENABLED === 'true',
+  mockPaymentsEnabled: process.env.MOCK_PAYMENTS_ENABLED === 'true',
+  frontendOrigins: (process.env.FRONTEND_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean),
   runWorker: process.env.RUN_WORKER !== 'false',
   radiusKm: n('DISPATCH_RADIUS_KM', 5),
   offerTtlSec: n('OFFER_TTL_SEC', 30),

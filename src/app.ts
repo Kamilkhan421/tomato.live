@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -9,7 +10,7 @@ import { authenticate, hashPassword, login, token, type Role } from './auth.js';
 import { assertCanView, changeStatus, createOrder, getOrder, STATUSES, toJson } from './orders.js';
 import { acceptOffer } from './dispatch.js';
 import { ping } from './geo.js';
-import { recordPayment, verifySignature } from './payments.js';
+import { recordPayment, sign, verifySignature } from './payments.js';
 import { track, closeStreams } from './tracking.js';
 import { ask, delayReport } from './support.js';
 
@@ -23,6 +24,22 @@ const secured = [{ bearer: [] }];
 
 export async function buildApp() {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'warn' } });
+  const allowedOrigins = new Set(config.frontendOrigins);
+
+  app.addHook('onRequest', async (req, reply) => {
+    const origin = req.headers.origin;
+    if (origin) reply.header('vary', 'Origin');
+    if (origin && allowedOrigins.has(origin)) {
+      reply.header('access-control-allow-origin', origin);
+      if (req.method === 'OPTIONS') {
+        reply
+          .header('access-control-allow-methods', 'GET, POST, OPTIONS')
+          .header('access-control-allow-headers', 'Authorization, Content-Type, Idempotency-Key')
+          .header('access-control-max-age', '600');
+        return reply.code(204).send();
+      }
+    }
+  });
 
   // Keep the raw bytes: the webhook signature is computed over them.
   app.removeContentTypeParser('application/json');
@@ -64,6 +81,25 @@ export async function buildApp() {
 
   app.post('/api/auth/login', { config: limited(20), schema: { body: body(['email', 'password'], { email: { type: 'string' }, password: { type: 'string' } }) } },
     async req => login((req.body as any).email, (req.body as any).password));
+
+  app.get('/api/restaurants', { schema: { security: secured } }, async req => {
+    authenticate(req, ['customer']);
+    const { rows } = await pool.query(
+      `SELECT id, lat, lng FROM actors WHERE role = 'restaurant' ORDER BY email NULLS LAST, id LIMIT 100`);
+    return { restaurants: rows };
+  });
+
+  app.get('/api/orders', { schema: { security: secured } }, async req => {
+    const u = authenticate(req, ['customer', 'restaurant', 'rider']);
+    if (u.role === 'admin') {
+      const { rows } = await pool.query('SELECT * FROM orders ORDER BY created_at DESC LIMIT 50');
+      return { orders: await Promise.all(rows.map(toJson)) };
+    }
+    const column = u.role === 'customer' ? 'customer_id' : u.role === 'restaurant' ? 'restaurant_id' : 'rider_id';
+    const { rows } = await pool.query(
+      `SELECT * FROM orders WHERE ${column} = $1 ORDER BY created_at DESC LIMIT 50`, [u.sub]);
+    return { orders: await Promise.all(rows.map(toJson)) };
+  });
 
   app.post('/api/orders', { schema: {
     security: secured,
@@ -131,6 +167,23 @@ export async function buildApp() {
     const e = req.body as any;
     return e.type === 'payment.succeeded' ? recordPayment(e) : { received: true, ignored: true };
   });
+
+  if (config.mockPaymentsEnabled) {
+    app.post('/api/orders/:id/mock-payment', { config: limited(5), schema: { security: secured, params: params('id') } }, async req => {
+      const u = authenticate(req, ['customer']);
+      const order = await getOrder((req.params as any).id);
+      assertCanView(u, order);
+      const event = {
+        id: randomUUID(),
+        type: 'payment.succeeded',
+        data: { order_id: order.id, amount: order.total },
+      };
+      const raw = JSON.stringify(event);
+      const timestamp = Math.floor(Date.now() / 1000);
+      verifySignature(`t=${timestamp},v1=${sign(timestamp, raw)}`, raw);
+      return recordPayment(event);
+    });
+  }
 
   app.post('/api/support/ask', { config: limited(20), schema: { security: secured, body: body(['question'], { question: { type: 'string', minLength: 1, maxLength: 500 }, order_id: uuid }) } }, async req => {
     const u = authenticate(req, ['customer']);

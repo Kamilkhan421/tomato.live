@@ -1,6 +1,8 @@
 // Needs real Postgres and Redis. Use a disposable database: it wipes the rider location keys.
 process.env.EVAL_ENABLED = 'true';
 process.env.ANTHROPIC_API_KEY = '';
+process.env.FRONTEND_ORIGINS = 'https://tomato.example';
+process.env.MOCK_PAYMENTS_ENABLED = 'true';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -53,6 +55,32 @@ test('idempotency, payment gate and webhook security', async () => {
   assert.equal((await webhook(x, eventId)).json().duplicate, false);
   assert.equal((await webhook(x, eventId)).json().duplicate, true);
   assert.equal((await setStatus(x, a.restaurants[0].token, 'DELIVERED')).statusCode, 409);
+});
+
+test('Vercel CORS preflight is allowed only for configured origins', async () => {
+  const allowed = await app.inject({
+    method: 'OPTIONS',
+    url: '/api/orders',
+    headers: {
+      origin: 'https://tomato.example',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type,idempotency-key',
+    },
+  });
+  assert.equal(allowed.statusCode, 204);
+  assert.equal(allowed.headers['access-control-allow-origin'], 'https://tomato.example');
+
+  const denied = await app.inject({ method: 'OPTIONS', url: '/api/orders', headers: { origin: 'https://other.example' } });
+  assert.equal(denied.headers['access-control-allow-origin'], undefined);
+});
+
+test('demo checkout verifies a server-side signed payment before accepting', async () => {
+  const a = await world(0);
+  const order = await newOrder(a);
+  const paid = await call(`/api/orders/${order.id}/mock-payment`, a.customers[0].token, {});
+  assert.equal(paid.statusCode, 200);
+  assert.equal(paid.json().duplicate, false);
+  assert.equal((await setStatus(order, a.restaurants[0].token, 'ACCEPTED')).statusCode, 200);
 });
 
 test('parallel dispatch gives one offer per order', async () => {

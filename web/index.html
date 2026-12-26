@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#c83b25">
+    <title>Tomato Live — Delivery, in motion</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Tomato Live home">
+        <span class="brand-mark">T</span>
+        <span>TOMATO<span class="brand-light">LIVE</span></span>
+      </a>
+      <p class="topline">Good food. Right on time.</p>
+    </header>
+
+    <main>
+      <section class="api-panel" aria-label="Backend connection">
+        <div>
+          <strong>Connect your backend</strong>
+          <span class="muted">Paste your deployed API base URL.</span>
+        </div>
+        <form id="api-form" class="api-form">
+          <label class="sr-only" for="api-url">API base URL</label>
+          <input id="api-url" type="url" placeholder="https://your-api.example.com" autocomplete="url" required>
+          <button class="button button-dark" type="submit">Save API URL</button>
+        </form>
+      </section>
+
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <section id="app" aria-live="polite"></section>
+    </main>
+
+    <aside id="track-panel" class="track-panel" aria-live="polite" hidden>
+      <div class="track-head">
+        <h2>Live order tracking</h2>
+        <button class="button button-outline button-small" type="button" data-action="close-track">Close</button>
+      </div>
+      <div id="track-details" class="track-details"></div>
+    </aside>
+
+    <footer>
+      <span>Tomato Live</span>
+      <span>Dispatch, tracking, and support in one place.</span>
+    </footer>
+
+    <script src="/config.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

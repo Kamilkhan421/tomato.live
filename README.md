@@ -9,18 +9,36 @@ Order dispatch and live tracking backend. Fastify, Postgres, Redis (GEO, pub/sub
 
 ## Deploy
 Build the Dockerfile. Provide Postgres and Redis (6.2+, eviction `noeviction`). Set `DATABASE_URL`,
-`REDIS_URL`, `JWT_SECRET`, `WEBHOOK_SECRET=whsec_aiopen_r2_test`, `EVAL_ENABLED=true`.
+`REDIS_URL`, `JWT_SECRET`, `WEBHOOK_SECRET=whsec_aiopen_r2_test`, `EVAL_ENABLED=true`,
+`FRONTEND_ORIGINS` to the exact comma-separated browser origins, and `MOCK_PAYMENTS_ENABLED=true`
+only when using the demo checkout. The demo checkout is not a real payment integration.
 Optional: `ANTHROPIC_API_KEY` (without it support answers use a template), `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
 Tables are created on start.
 
+## Vercel frontend
+The static role-based UI is in `web/`. Import the repository into Vercel with Root Directory `web`;
+the build runs `npm run build` and outputs `dist`. Set the Vercel build environment variable
+`TOMATO_API_BASE_URL` to the deployed API base URL. Add the exact Vercel origin (for example
+`https://tomato-live.vercel.app`) to the backend's `FRONTEND_ORIGINS` setting and restart the API.
+Add preview origins too if you use them. For local frontend testing, run `python -m http.server 8080`
+from `web/` and allow `http://localhost:8080`.
+
+The UI covers customer registration/orders/tracking/support, restaurant order status updates, and rider
+offers/location/status updates. Restaurant accounts are listed by ID because the backend has no restaurant
+name field. The demo payment button is available only when `MOCK_PAYMENTS_ENABLED=true`.
+
 ## API
+- `POST /api/auth/register` and `POST /api/auth/login` for customer, restaurant, and rider accounts.
+- `GET /api/restaurants` (customer token) and `GET /api/orders` (current actor's recent orders)
 - `POST /api/orders` with `Idempotency-Key`: `{"restaurant_id", "items"?: [{"name","qty","price"}], "total"?, "delivery_location"?: {"lat","lng"}}`.
   Total is the priced items, else `total`, else 100. Location defaults to the customer's.
 - `POST /api/orders/:id/status`: `{"status"}`
 - `POST /api/riders/:id/location`: `{"lat","lng"}`
+- `GET /api/riders/:id/offers` and `POST /api/riders/:id/offers/:offerId/accept`
 - `GET /api/orders/:id/track`: SSE events `snapshot`, `status`, `location`, `payment`, each with `eta_seconds`.
   Auth by Bearer header or `?token=`.
 - `POST /api/support/ask`: `{"question", "order_id"?}`; answers use the order's live rider location when available, otherwise clearly state whether a rider is assigned.
+- `POST /api/orders/:id/mock-payment` (demo only, when enabled); never expose the webhook signing secret to the browser.
 - Errors: `{"error": {"code", "message", "details"?}}`
 
 ## Rules

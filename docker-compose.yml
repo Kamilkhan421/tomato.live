@@ -8,6 +8,8 @@ services:
       JWT_SECRET: change-me
       WEBHOOK_SECRET: whsec_aiopen_r2_test
       EVAL_ENABLED: "true"
+      MOCK_PAYMENTS_ENABLED: "true"
+      FRONTEND_ORIGINS: http://localhost:8080
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_started }
