@@ -1,8 +1,6 @@
 const SESSION_KEY = 'tomato_session';
-const API_KEY = 'tomato_api_base';
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-const apiInput = document.querySelector('#api-url');
 let session;
 let authMode = 'login';
 let orders = [];
@@ -20,11 +18,9 @@ try {
 } catch {
   sessionStorage.removeItem(SESSION_KEY);
 }
-apiInput.value = localStorage.getItem(API_KEY) || window.TOMATO_API_BASE_URL || '';
-
 function apiBase() {
-  const base = (localStorage.getItem(API_KEY) || window.TOMATO_API_BASE_URL || '').trim().replace(/\/+$/, '');
-  if (!base) throw new Error('Save your deployed backend API URL above first.');
+  const base = String(window.TOMATO_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (!base) throw new Error('Backend URL is not configured. Set TOMATO_API_BASE_URL in Vercel and redeploy.');
   return base;
 }
 
@@ -357,21 +353,6 @@ function logout() {
   showNotice('You have signed out.', true);
 }
 
-document.querySelector('#api-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const value = apiInput.value.trim().replace(/\/+$/, '');
-  try {
-    const parsed = new URL(value);
-    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
-  } catch {
-    showNotice('Enter a valid http or https API base URL.');
-    return;
-  }
-  localStorage.setItem(API_KEY, value);
-  showNotice('API URL saved on this browser.', true);
-  if (session) refreshDashboard();
-});
-
 document.addEventListener('click', async event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
@@ -480,6 +461,9 @@ document.querySelector('#track-panel').addEventListener('click', event => {
 });
 
 render();
+if (!window.TOMATO_API_BASE_URL) {
+  showNotice('Frontend setup incomplete: set TOMATO_API_BASE_URL in Vercel project settings and redeploy.');
+}
 if (session) {
   startPolling();
   refreshDashboard();
